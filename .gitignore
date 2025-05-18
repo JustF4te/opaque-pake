@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Runtime credential store written by the server
+opaque_server_db.json
+
+# Editor and OS noise
+.vscode/
+.idea/
+.DS_Store
