@@ -19,122 +19,38 @@ This is a research grade prototype built for learning. It has not been through a
 formal security audit. Do not deploy it in production without a full review.
 """
 
-import base64     # encode and decode binary fields in user records
-import hashlib    # SHA-256 hashing
-import hmac       # HMAC-SHA256 authentication tags
-import json       # message and database serialisation
-import logging    # structured server logging
-import os         # secure random IVs
-import secrets    # cryptographic random generation
-import socket     # TCP networking
-import threading  # one thread per client connection
+import base64
+import hashlib
+import hmac
+import json
+import logging
+import secrets
+import socket
+import threading
 from pathlib import Path
 from typing import Dict
 
-from cryptography.hazmat.primitives import hashes, padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-
-
-# Diffie-Hellman parameters, RFC 3526 2048-bit MODP Group 14.
-# This safe prime is the modulus p for finite-field DH.
-DH_P = int(
-    "FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74"
-    "020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B302B0A6DF25F1437"
-    "4FE1356D6D51C245E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7ED"
-    "EE386BFB5A899FA5AE9F24117C4B1FE649286651ECE65381FFFFFFFFFFFFFFFF",
-    16,
+from crypto_core import (
+    DH_G,
+    DH_P,
+    DH_Q,
+    hkdf,
+    int_to_bytes,
+    recv_json,
+    send_json,
 )
-DH_G = 2                                 # generator for the DH group
-DH_Q = DH_P - 1                          # order of the multiplicative group mod p
-BYTE_LEN = (DH_P.bit_length() + 7) // 8  # fixed width for serialising DH integers
 
-LISTEN_HOST = "0.0.0.0"                  # bind on all interfaces
-LISTEN_PORT = 65432                      # must match the client
 
-DB_PATH = Path("opaque_server_db.json")  # persistent credential store
+LISTEN_HOST = "0.0.0.0"                   # bind on all interfaces
+LISTEN_PORT = 65432                       # must match the client
+
+DB_PATH = Path("opaque_server_db.json")   # persistent credential store
 
 logging.basicConfig(
     level=logging.INFO,
     format="[server] %(asctime)s %(levelname)s: %(message)s",
     datefmt="%H:%M:%S",
 )
-
-
-# Helper functions
-
-def hkdf(ikm: bytes, info: bytes, length: int = 32) -> bytes:
-    """
-    Single step HKDF using SHA-256 (RFC 5869).
-
-    Args:
-        ikm: initial keying material, the shared secret or seed.
-        info: context string used for domain separation.
-        length: length of the derived key in bytes.
-
-    Returns:
-        Pseudorandom key of the requested length.
-    """
-    return HKDF(
-        algorithm=hashes.SHA256(),
-        length=length,
-        salt=None,   # OPAQUE does not use a salt at this step
-        info=info,
-    ).derive(ikm)
-
-
-def int_to_bytes(n: int) -> bytes:
-    """Convert an integer to a fixed length big-endian byte string."""
-    return n.to_bytes(BYTE_LEN, "big")
-
-
-def encrypt_etm(key: bytes, plaintext: bytes) -> bytes:
-    """
-    Encrypt-then-MAC envelope using AES-256-CBC and HMAC-SHA-256.
-
-    Derives independent encryption and MAC keys from key using HKDF, encrypts
-    the padded plaintext with AES-CBC, then authenticates the IV and ciphertext
-    with HMAC-SHA-256.
-
-    Returns:
-        IV || ciphertext || tag as a single byte string.
-    """
-    enc_key = hkdf(key, b"env-enc")
-    mac_key = hkdf(key, b"env-mac")
-
-    iv = os.urandom(16)
-
-    padder = padding.PKCS7(128).padder()
-    padded = padder.update(plaintext) + padder.finalize()
-
-    cipher = Cipher(algorithms.AES(enc_key), modes.CBC(iv)).encryptor()
-    ct = cipher.update(padded) + cipher.finalize()
-
-    tag = hmac.new(mac_key, iv + ct, hashlib.sha256).digest()
-    return iv + ct + tag
-
-
-def recv_json(sock: socket.socket) -> Dict:
-    """
-    Read one newline delimited JSON object from a socket.
-
-    Raises:
-        ConnectionError: if the socket closes before the message ends.
-    """
-    data = b""
-    while True:
-        b = sock.recv(1)
-        if not b:
-            raise ConnectionError("socket closed")
-        if b == b"\n":
-            break
-        data += b
-    return json.loads(data.decode())
-
-
-def send_json(sock: socket.socket, obj: Dict):
-    """Send a JSON encoded dictionary over the socket, newline terminated."""
-    sock.sendall(json.dumps(obj).encode() + b"\n")
 
 
 def save_db(db: Dict):
