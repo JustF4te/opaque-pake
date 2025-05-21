@@ -40,6 +40,7 @@ from crypto_core import (
     int_to_bytes,
     recv_json,
     send_json,
+    valid_pub,
 )
 
 
@@ -178,6 +179,10 @@ def login():
         beta = int(data["beta"], 16)
         envelope = base64.b64decode(data["envelope"])
         server_pub = int(data["server_pub"], 16)
+
+        if not valid_pub(server_pub):
+            logging.error("Server sent an invalid public key.")
+            return
 
         r_inv = pow(r, -1, DH_Q)
         y = pow(beta, r_inv, DH_P)

@@ -46,6 +46,18 @@ def int_to_bytes(n: int) -> bytes:
     return n.to_bytes(BYTE_LEN, "big")
 
 
+def valid_pub(x: int) -> bool:
+    """
+    Check that a received Diffie-Hellman value is in the safe range.
+
+    The values 0, 1 and p-1 live in tiny subgroups and would collapse the shared
+    secret to something an attacker can predict, so anything that is not strictly
+    between 1 and p-1 is rejected. Every public element that arrives over the
+    wire, alpha, A and B, should pass through here before it is used.
+    """
+    return 1 < x < DH_P - 1
+
+
 def encrypt_etm(key: bytes, plaintext: bytes) -> bytes:
     """
     Encrypt-then-MAC envelope using AES-256-CBC and HMAC-SHA-256.

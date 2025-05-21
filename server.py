@@ -38,6 +38,7 @@ from crypto_core import (
     int_to_bytes,
     recv_json,
     send_json,
+    valid_pub,
 )
 
 
@@ -133,7 +134,7 @@ def handle_register_step1(conn, req):
     username = req["username"]
     alpha = int(req["alpha"], 16)
 
-    if not (1 < alpha < DH_P - 1):
+    if not valid_pub(alpha):
         send_json(conn, {"error": "invalid alpha"})
         return
 
@@ -225,6 +226,9 @@ def handle_login_start(conn, req):
     if not record:
         send_json(conn, {"error": "no such user"})
         return
+    if not valid_pub(alpha):
+        send_json(conn, {"error": "invalid alpha"})
+        return
     if record["oprfcalls_left"] <= 0:
         send_json(conn, {"error": "too many attempts, try later"})
         return
@@ -288,7 +292,7 @@ def handle_login_finish(conn, req):
         return
 
     client_pub = int(req["client_pub"], 16)
-    if client_pub != state["client_pub"]:
+    if not valid_pub(client_pub) or client_pub != state["client_pub"]:
         record["failed"] += 1
         send_json(conn, {"status": "FAIL"})
         return
