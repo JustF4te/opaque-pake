@@ -122,19 +122,32 @@ def send_json(sock: socket.socket, obj: dict):
     sock.sendall(json.dumps(obj).encode() + b"\n")
 
 
+# Leftover bytes read past a newline are held here per socket until the next
+# call, so nothing is lost between messages.
+_recv_buffers: dict = {}
+
+
 def recv_json(sock: socket.socket) -> dict:
     """
     Read one newline delimited JSON object from a socket.
 
+    Bytes are pulled in blocks rather than one at a time, which avoids a syscall
+    per byte. Anything read past the newline is stashed for the next call.
+
     Raises:
         ConnectionError: if the socket closes before the message ends.
     """
-    data = b""
-    while True:
-        b = sock.recv(1)
-        if not b:
+    buf = _recv_buffers.get(sock, b"")
+    while b"\n" not in buf:
+        chunk = sock.recv(4096)
+        if not chunk:
+            _recv_buffers.pop(sock, None)
             raise ConnectionError("socket closed")
-        if b == b"\n":
-            break
-        data += b
-    return json.loads(data.decode())
+        buf += chunk
+
+    line, _, rest = buf.partition(b"\n")
+    if rest:
+        _recv_buffers[sock] = rest
+    else:
+        _recv_buffers.pop(sock, None)
+    return json.loads(line.decode())
