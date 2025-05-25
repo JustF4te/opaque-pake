@@ -147,7 +147,7 @@ hardened library, and it is honest about the gaps:
   using constant-time MAC comparison.
 - **Session keys are derived but not yet used to encrypt an application channel.**
   The protocol establishes the key and proves mutual authentication, which is
-  where the assignment scope ends.
+  where the scope of this build ends.
 
 None of these change the core result the project set out to show, which is that
 a server can authenticate a password it never sees, and that a stolen database
